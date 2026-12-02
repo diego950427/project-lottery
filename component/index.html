@@ -444,6 +444,12 @@ body[data-reduced="true"] .scene-transition { display: none !important; }
 .host-panel p{font-size:13px;color:var(--muted);line-height:1.7}.host-panel label{display:block;font-size:13px;margin:20px 0 9px}
 #hostPassword{width:100%;padding:12px;border:1px solid #d6b77e66;background:#080706;color:var(--paper);font-size:19px;letter-spacing:.18em;border-radius:3px}
 #hostError{min-height:22px;color:#edb7a7;margin:8px 0}#hostSubmit{width:100%;border-radius:3px}
+#legacyDialog{width:min(430px,calc(100vw - 32px));border-radius:8px}
+#importLegacyBtn{display:block;margin:14px 0 0;padding:3px 0;font-size:12px;text-align:left;color:#c7b99d;text-decoration:underline;text-underline-offset:4px}
+#importLegacyBtn[hidden]{display:none}
+.legacy-actions{display:flex;align-items:center;justify-content:flex-end;gap:18px;margin-top:18px}
+.legacy-actions .primary-button{padding:11px 15px;white-space:nowrap}
+#legacyError{color:#edb7a7;min-height:20px}
 body[data-host=false] .collection-absence-button{display:none!important}
 body[data-connected=false] #hand,body[data-host=false] #hand,body[data-host=false] #slots{cursor:default}
 @media(max-width:700px){.sync-indicator{font-size:0;gap:0}.host-button{padding:7px 8px;font-size:12px}.header-settings{gap:4px}#motionBtn{display:none}}
@@ -486,7 +492,7 @@ body[data-connected=false] #hand,body[data-host=false] #hand,body[data-host=fals
     </div>
     <button type="button" id="openArchiveBtn" class="home-archive-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h12v15H5zM8 2h12v15M8 10h6M8 14h6"/></svg>查看牌組</button>
   </div>
-  <p id="homeResume" class="home-resume" hidden></p>
+  <p id="homeResume" class="home-resume" hidden></p><button id="importLegacyBtn" class="text-button" type="button" hidden>匯入此瀏覽器舊進度</button>
 </div>
 
 <div class="home-scene-caption" aria-hidden="true"><span>THE SALON</span><i></i><span>每一次揭曉，都從一個選擇開始。</span></div>
@@ -584,6 +590,15 @@ body[data-connected=false] #hand,body[data-host=false] #hand,body[data-host=fals
     <p id="hostError" role="alert"></p>
     <button id="hostSubmit" class="primary-button" type="submit">登入</button>
   </form>
+</dialog>
+<dialog id="legacyDialog" aria-labelledby="legacyTitle" aria-describedby="legacySummary legacyNote">
+  <div class="host-panel">
+    <div class="host-heading"><h2 id="legacyTitle">接續舊的抽籤進度？</h2><button id="legacyClose" class="icon-button" type="button" aria-label="關閉匯入確認">×</button></div>
+    <p id="legacySummary"></p>
+    <p id="legacyNote">這會成為所有人共用的牌局。原本的瀏覽器存檔會完整保留；只有尚未開始的共用牌局可以匯入。</p>
+    <p id="legacyError" role="alert"></p>
+    <div class="legacy-actions"><button id="cancelLegacyBtn" class="text-button" type="button">先不要</button><button id="confirmLegacyBtn" class="primary-button" type="button">匯入共用牌局</button></div>
+  </div>
 </dialog>
 
 <script>
@@ -1373,6 +1388,7 @@ window.DeckState = (() => {
     reveal: index => command('reveal', { index }), markAbsent: (id, value) => command('markAbsent', { id, value }),
     reset: () => command('reset', { confirm: true }), login: password => command('login', { password }),
     logout: () => command('logout'),
+    importLegacy: saved => command('importLegacy', { saved }),
     setPreference(key, value) {
       if (!['sound', 'reducedMotion'].includes(key) || typeof value !== 'boolean') return snapshot();
       preferences[key] = value;
@@ -1847,6 +1863,21 @@ window.DeckState = (() => {
   const state = window.DeckState;
   const $ = id => document.getElementById(id);
   const form = $('hostForm'), dialog = $('hostDialog'), input = $('hostPassword');
+  const legacyKey = 'midnight-deck.salon.v3';
+  const roster = window.courseRoster.map((group, i) => ({ id: Number(group.sourceId) || i + 1, name: String(group.name), members: group.members.map(String) }));
+  const rosterSignature = JSON.stringify(roster), knownIds = new Set(roster.map(group => group.id));
+  function legacyCandidate() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(legacyKey));
+      const old = saved?.state;
+      if (saved?.version !== 3 || saved.signature !== rosterSignature || old?.version !== 3 || JSON.stringify(old.roster) !== rosterSignature) return null;
+      if (!['history', 'slots', 'remaining', 'hand'].every(key => Array.isArray(old[key]))) return null;
+      if (!old.history.length && !old.slots.length) return null;
+      if (old.history.some(entry => !knownIds.has(entry.id)) || old.slots.some(slot => !knownIds.has(slot.id))) return null;
+      return { saved, drawn: old.history.length, pending: old.slots.filter(slot => !slot.revealed).length };
+    } catch (_) { return null; }
+  }
+  const canImport = current => current.ready && current.host && current.revision === 0 && current.phase === 'idle' && current.round === 0 && !current.history.length && !current.slots.length;
   function refresh(current) {
     document.body.dataset.host = String(current.host);
     document.body.dataset.connected = String(current.connected);
@@ -1864,6 +1895,12 @@ window.DeckState = (() => {
     const note = document.querySelector('.home-save-note');
     if (note) note.textContent = !current.connected ? '連線恢復後會自動更新進度' : '所有人共用同一場牌局 · 進度自動保存';
     if (!current.host && $('tableStatus')) $('tableStatus').textContent = current.connected ? '觀看中 · 主持人操作後，結果會自動更新。' : '重新連線中，請稍候。';
+    const legacy = legacyCandidate(), eligible = !!legacy && canImport(current);
+    $('importLegacyBtn').hidden = !eligible;
+    $('importLegacyBtn').disabled = !editable;
+    if (legacy) $('importLegacyBtn').textContent = `匯入此瀏覽器舊進度（已抽出 ${legacy.drawn} 組）`;
+    $('confirmLegacyBtn').disabled = !eligible || !editable;
+    if ($('legacyDialog').open && !eligible) $('legacyError').textContent = '共用牌局已有更新，目前不能匯入舊進度。原本的瀏覽器存檔仍保留。';
   }
   state.subscribe(refresh);
   window.addEventListener('deck:controls', () => refresh(state.get()));
@@ -1882,6 +1919,26 @@ window.DeckState = (() => {
     try { await state.login(password); dialog.close(); window.DeckApp?.notify('已登入主持人，所有操作會同步給觀眾。'); }
     catch (error) { $('hostError').textContent = error.message; input.focus(); }
     finally { $('hostSubmit').disabled = false; }
+  });
+  $('importLegacyBtn').addEventListener('click', () => {
+    const legacy = legacyCandidate(), current = state.get();
+    if (!legacy || !canImport(current) || !current.connected || current.pending) return;
+    $('legacySummary').textContent = `這份存檔已抽出 ${legacy.drawn} 組${legacy.pending ? `，另有 ${legacy.pending} 張尚未揭曉` : ''}。匯入後，所有人會接續同一份抽籤順序與缺席紀錄。`;
+    $('legacyError').textContent = '';
+    $('legacyDialog').showModal();
+    $('cancelLegacyBtn').focus();
+  });
+  for (const id of ['cancelLegacyBtn', 'legacyClose']) $(id).addEventListener('click', () => $('legacyDialog').close());
+  $('legacyDialog').addEventListener('close', () => { $('legacyError').textContent = ''; if (!$('importLegacyBtn').hidden) $('importLegacyBtn').focus(); });
+  $('confirmLegacyBtn').addEventListener('click', async () => {
+    const legacy = legacyCandidate(), current = state.get();
+    if (!legacy || !canImport(current) || !current.connected || current.pending) return;
+    $('legacyError').textContent = '';
+    try {
+      await state.importLegacy(legacy.saved);
+      $('legacyDialog').close();
+      window.DeckApp?.notify('已將舊進度存入共用牌局；原本的瀏覽器存檔仍保留。');
+    } catch (error) { $('legacyError').textContent = error.message; }
   });
   refresh(state.get());
 })();

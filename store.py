@@ -82,6 +82,8 @@ class Store:
             if expected != revision:
                 raise GameError('牌局已有更新，已同步最新進度，請重新操作。')
             action = request.get('action')
+            if action == 'importLegacy' and revision != 0:
+                raise GameError('共用牌局已有進度，不能匯入並覆寫現有資料。')
             next_state = advance(state, action, request.get('args', {}))
             if action == 'reset':
                 # Archive and replace within the same transaction: a restart or

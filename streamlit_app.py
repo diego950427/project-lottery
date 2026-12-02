@@ -68,7 +68,7 @@ def live_table():
     except Exception:
         snapshot = None
         error = '連線中斷，正在重試；已保存的牌局不會被重設。'
-    request = lottery(state=snapshot, host=host, reply=st.session_state.lottery_reply,
+    request = lottery(state=snapshot, host=host, reply=st.session_state.lottery_reply, heartbeat=time.time(),
                       error=error, key='shared-lottery', default=None)
     if not isinstance(request, dict):
         return

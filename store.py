@@ -1,6 +1,5 @@
 """Transactional shared state; PostgreSQL in production, explicit SQLite in tests."""
 from contextlib import contextmanager
-from datetime import datetime, timezone
 import hashlib
 import json
 import sqlite3
@@ -86,12 +85,11 @@ class Store:
                 raise GameError('共用牌局已有進度，不能匯入並覆寫現有資料。')
             next_state = advance(state, action, request.get('args', {}))
             if action == 'reset':
-                # Archive and replace within the same transaction: a restart or
-                # failed write cannot lose the previous classroom session.
-                self.execute(db, f'INSERT INTO {self.games} VALUES (?, ?, ?, ?, ?) '
-                             'ON CONFLICT (game_id) DO NOTHING',
-                             (state['gameId'], self.signature, revision,
-                              json.dumps(state, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+                # Reset removes earlier results and archives atomically. Keep
+                # the revision monotonic; the reset request is recorded below,
+                # so a retry cannot reset a new game a second time.
+                db.execute(f'DELETE FROM {self.games}')
+                db.execute(f'DELETE FROM {self.requests}')
             state = next_state
             revision += 1
             self.execute(db, f'UPDATE {self.table} SET revision=?, payload=? WHERE id=1',

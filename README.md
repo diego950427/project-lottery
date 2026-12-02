@@ -10,7 +10,7 @@
 - PostgreSQL 保存共用進度，網站休眠、重新部署及換裝置後從資料庫載入。
 - 每兩秒同步牌局；觀眾同步結果，主持人播放完整洗牌動畫。
 - 主持人登入有效八小時；重新整理建立新連線時需重新登入。
-- 重開牌局會先在資料庫封存舊進度；目前前端沒有歷次場次列表。
+- 重開牌局會直接清除舊抽籤進度、缺席紀錄及舊場次封存；名單與設定保留。
 
 首次使用共用版會建立空牌局。若同一瀏覽器保留舊版進度，主持人可在雲端牌局尚未開始時確認匯入；匯入會保留抽牌順序、未完成輪次及缺席紀錄，不刪除瀏覽器舊存檔。共用牌局已有任何操作後即禁止覆蓋匯入。
 
@@ -31,7 +31,7 @@ LOTTERY_DATABASE_PORT = 5432
 LOTTERY_DATABASE_NAME = "postgres"
 LOTTERY_DATABASE_USER = "postgres.專案識別碼"
 LOTTERY_DATABASE_PASSWORD = "資料庫密碼"
-LOTTERY_HOST_PASSWORD = "至少12字元的主持人密碼"
+LOTTERY_HOST_PASSWORD = "至少4字元的主持人密碼"
 ```
 
 請使用實際設定值。程式會自動處理連線密碼的 URL 編碼，使用 TLS，並在後端檢查主持人密碼。也支援 LOTTERY_DATABASE_URL 與 PBKDF2 格式的 LOTTERY_HOST_PASSWORD_HASH，分別優先於上述欄位。

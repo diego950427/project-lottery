@@ -53,6 +53,6 @@ def host_password_hash(setting):
             raise ConfigurationError('主持人密碼雜湊格式不正確，請檢查網站 Secrets 設定。')
         return encoded
     password = setting('LOTTERY_HOST_PASSWORD')
-    if not isinstance(password, str) or not password.strip() or not 12 <= len(password) <= 256:
-        raise ConfigurationError('請在網站 Secrets 設定至少 12 字元的主持人密碼。')
+    if not isinstance(password, str) or not password.strip() or not 4 <= len(password) <= 256:
+        raise ConfigurationError('請在網站 Secrets 設定至少 4 字元的主持人密碼。')
     return _cached_password_hash(password)

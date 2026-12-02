@@ -1,5 +1,6 @@
 """Shared classroom lottery. Run from this folder after `node build.cjs`."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import secrets
@@ -26,7 +27,9 @@ def setting(name, default=''):
 
 
 @st.cache_resource
-def services(dsn):
+def services(dsn, backend_revision):
+    # The source digest is deliberately part of Streamlit's cache key. A hot
+    # deployment must not retain Store or exception classes from older modules.
     roster = json.loads((ROOT / 'roster.json').read_text(encoding='utf-8'))
     return Store(dsn, roster), LoginLimiter()
 
@@ -41,7 +44,10 @@ if dsn.startswith('sqlite:') and setting('LOTTERY_LOCAL_TEST') != '1':
     st.error('線上版需要持久的 PostgreSQL 資料庫；本機測試資料庫不能用於正式部署。')
     st.stop()
 try:
-    store, limiter = services(dsn)
+    backend_revision = hashlib.sha256(b'\0'.join(
+        (ROOT / name).read_bytes() for name in ('store.py', 'game.py', 'auth.py', 'roster.json')
+    )).hexdigest()
+    store, limiter = services(dsn, backend_revision)
 except Exception:
     st.error('暫時無法連接共用牌局，請稍後重新整理。原有進度不會被重設。')
     st.stop()

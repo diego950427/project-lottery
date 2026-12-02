@@ -2,40 +2,52 @@
 
 [開啟線上版](https://diego-project-lottery.streamlit.app/)
 
-32 組、42 位組員的共用抽籤牌桌。主持人在右上角登入後操作，訪客可查看同一份進度與組別卡冊。
+32 組、42 位組員的共用抽籤牌桌。主持人登入後操作，訪客可查看同一份進度與組別卡冊。每輪抽 1–5 張、牌數即時更新、雙人組完整列出姓名，抽到後可標記或取消缺席；固定目前配色，音效預設開啟。
 
-- 每輪抽 1–5 張，使用實際剩餘牌張洗牌，抽走後即時更新張數。
-- 雙人組完整列出兩位姓名；已抽出卡片可標記或取消缺席。
-- 固定赤絨場景與視角，音效預設開啟，保留簡化動態與 CSV 匯出。
-- PostgreSQL 保存共用進度，網站休眠、重新部署及換裝置後從資料庫載入。
-- 每兩秒同步牌局；觀眾同步結果，主持人播放完整洗牌動畫。
-- 主持人登入有效八小時；重新整理建立新連線時需重新登入。
-- 重開牌局會直接清除舊抽籤進度、缺席紀錄及舊場次封存；名單與設定保留。
+## 資料庫狀態
 
-首次使用共用版會建立空牌局。若同一瀏覽器保留舊版進度，主持人可在雲端牌局尚未開始時確認匯入；匯入會保留抽牌順序、未完成輪次及缺席紀錄，不刪除瀏覽器舊存檔。共用牌局已有任何操作後即禁止覆蓋匯入。
+Firestore 接線程式已完成，正式連線仍待私人服務帳號憑證驗證，尚未宣告讀寫成功。目標為 Firebase 專案 `project-lottery-fb63f`、`(default)` 資料庫（Standard、`asia-east1`、Spark）。
 
-## 執行
+- 目前牌局存於單一文件 `lottery_private/shared_state`，以交易、版本檢查與操作去重保護抽籤進度。
+- 同一服務程序的連線共用 5 秒讀取快取；主持人成功操作立即更新快取，觀眾每 2 秒輪詢。外部程序的修改需待快取重新讀取。
+- 重開牌局會清除舊進度、缺席標記與舊操作紀錄，不建立封存；保留名單與設定。
+- Firestore 不接受舊版瀏覽器 `localStorage` 進度匯入；瀏覽器只保存個人偏好。
+- 預設 Firestore 連線失敗時停止操作，不會自動切換其他資料庫或建立替代進度。
+
+## 部署設定
+
+Streamlit Community Cloud 使用 `main` 分支、`streamlit_app.py` 入口與 Python 3.12。建立此專案專用服務帳號，僅授予 `roles/datastore.user`，將其憑證與主持人密碼填入 Streamlit 私人 **Secrets**。
+
+以下為佔位範例，不包含可用密鑰。頂層設定請放在服務帳號區塊之前：
+
+```toml
+LOTTERY_BACKEND = "firestore"
+LOTTERY_HOST_PASSWORD = "自行設定至少4字元的私人主持人密碼"
+
+[FIREBASE_SERVICE_ACCOUNT]
+type = "service_account"
+project_id = "project-lottery-fb63f"
+client_email = "專用服務帳號名稱@project-lottery-fb63f.iam.gserviceaccount.com"
+private_key_id = "服務帳號金鑰識別碼"
+private_key = """-----BEGIN PRIVATE KEY-----
+替換為完整的私人金鑰內容
+-----END PRIVATE KEY-----
+"""
+client_id = "服務帳號識別碼"
+token_uri = "https://oauth2.googleapis.com/token"
+```
+
+主持人密碼支援 4–256 字元，也可用 `LOTTERY_HOST_PASSWORD_HASH` 提供本專案產生的 PBKDF2 雜湊。密碼只在後端驗證，登入有效 8 小時；重建連線後需重新登入。服務帳號私鑰、真實密碼與 `.streamlit/secrets.toml` 不可放進公開 GitHub 或前端。
+
+PostgreSQL 仍可明確選用：設定 `LOTTERY_BACKEND = "postgresql"` 並提供私人 `LOTTERY_DATABASE_URL`，或 `LOTTERY_DATABASE_HOST`、`LOTTERY_DATABASE_PORT`、`LOTTERY_DATABASE_NAME`、`LOTTERY_DATABASE_USER`、`LOTTERY_DATABASE_PASSWORD`。這不是自動備援，也不會自動遷移進度。
+
+## 執行與驗證
 
 ```text
 python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-Streamlit Community Cloud：main 分支、入口 streamlit_app.py、Python 3.12。
+原始碼端 41 項 Python 測試及前端 Bridge／UI 檢查已通過；Firestore 測試使用隔離替身，正式憑證與線上讀寫仍須另行驗證。
 
-在 Streamlit 的私有 Secrets 設定資料庫與主持人密碼：
-
-```toml
-LOTTERY_DATABASE_HOST = "Supabase Session pooler 主機"
-LOTTERY_DATABASE_PORT = 5432
-LOTTERY_DATABASE_NAME = "postgres"
-LOTTERY_DATABASE_USER = "postgres.專案識別碼"
-LOTTERY_DATABASE_PASSWORD = "資料庫密碼"
-LOTTERY_HOST_PASSWORD = "至少4字元的主持人密碼"
-```
-
-請使用實際設定值。程式會自動處理連線密碼的 URL 編碼，使用 TLS，並在後端檢查主持人密碼。也支援 LOTTERY_DATABASE_URL 與 PBKDF2 格式的 LOTTERY_HOST_PASSWORD_HASH，分別優先於上述欄位。
-
-真實密碼與 secrets.toml 不可提交到 GitHub。資料透過後端直接連接 PostgreSQL，不需開啟 Supabase Data API。資料表位於專用 lottery_private schema，更新採交易、版本檢查與重送去重；未揭曉牌面及牌序不傳送到瀏覽器。
-
-component/index.html 是共用版完整前端；根目錄 index.html 是保留的舊離線版，不供新版網站載入。
+`component/index.html` 是共用版前端；根目錄 `index.html` 是保留的本機離線版，不承載新的共用進度。

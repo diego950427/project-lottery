@@ -8,7 +8,8 @@ import time
 import streamlit as st
 import streamlit.components.v1 as components
 from auth import LoginLimiter, verify
-from config import ConfigurationError, database_url, host_password_hash
+from config import (ConfigurationError, backend_identity, backend_name, database_url,
+                    firestore_config, host_password_hash)
 from game import GameError
 from store import Store
 
@@ -27,27 +28,42 @@ def setting(name, default=''):
 
 
 @st.cache_resource
-def services(dsn, backend_revision):
+def services(backend, connection_fingerprint, backend_revision, _connection):
     # The source digest is deliberately part of Streamlit's cache key. A hot
     # deployment must not retain Store or exception classes from older modules.
+    # The actual service account/DSN is excluded from Streamlit argument hashing;
+    # its SHA-256 fingerprint above changes when credentials or the target change.
     roster = json.loads((ROOT / 'roster.json').read_text(encoding='utf-8'))
-    return Store(dsn, roster), LoginLimiter()
+    if backend == 'firestore':
+        from firestore_store import FirestoreStore
+        store = FirestoreStore(_connection['credentials'], roster,
+                               project_id=_connection['project_id'],
+                               database=_connection['database'])
+    else:
+        store = Store(_connection['dsn'], roster)
+    return store, LoginLimiter()
 
 
 try:
-    dsn = database_url(setting)
+    backend = backend_name(setting)
+    connection = firestore_config(setting) if backend == 'firestore' else {'dsn': database_url(setting)}
+    backend_id = backend_identity(backend, connection)
+    allow_legacy_import = backend == 'postgresql'
     secret_hash = host_password_hash(setting)
 except ConfigurationError as exc:
     st.info(str(exc))
     st.stop()
-if dsn.startswith('sqlite:') and setting('LOTTERY_LOCAL_TEST') != '1':
+if backend == 'postgresql' and connection['dsn'].startswith('sqlite:') and setting('LOTTERY_LOCAL_TEST') != '1':
     st.error('線上版需要持久的 PostgreSQL 資料庫；本機測試資料庫不能用於正式部署。')
     st.stop()
 try:
+    connection_fingerprint = hashlib.sha256(json.dumps(
+        connection, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
     backend_revision = hashlib.sha256(b'\0'.join(
-        (ROOT / name).read_bytes() for name in ('store.py', 'game.py', 'auth.py', 'roster.json')
+        (ROOT / name).read_bytes() for name in
+        ('store.py', 'firestore_store.py', 'config.py', 'game.py', 'auth.py', 'roster.json')
     )).hexdigest()
-    store, limiter = services(dsn, backend_revision)
+    store, limiter = services(backend, connection_fingerprint, backend_revision, connection)
 except Exception:
     st.error('暫時無法連接共用牌局，請稍後重新整理。原有進度不會被重設。')
     st.stop()
@@ -59,10 +75,14 @@ html,body,#root,[data-testid="stAppViewContainer"]{margin:0;width:100%;height:10
 iframe[title="lottery_shared"],iframe[title$=".lottery_shared"]{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;border:0;z-index:1}
 </style>''')
 lottery = components.declare_component('lottery_shared', path=str(ROOT / 'component'))
-st.session_state.setdefault('lottery_session', secrets.token_urlsafe(24))
-st.session_state.setdefault('lottery_host_until', 0)
-st.session_state.setdefault('lottery_reply', None)
-st.session_state.setdefault('lottery_last_request', None)
+if st.session_state.get('lottery_backend_id') != backend_id:
+    # A live deployment may change data sources while a browser remains open.
+    # Do not carry its old host authorization or widget acknowledgment across.
+    st.session_state.lottery_backend_id = backend_id
+    st.session_state.lottery_session = secrets.token_urlsafe(24)
+    st.session_state.lottery_host_until = 0
+    st.session_state.lottery_reply = None
+    st.session_state.lottery_last_request = None
 
 
 @st.fragment(run_every=2)
@@ -75,6 +95,7 @@ def live_table():
         snapshot = None
         error = '連線中斷，正在重試；已保存的牌局不會被重設。'
     request = lottery(state=snapshot, host=host, reply=st.session_state.lottery_reply, heartbeat=time.time(),
+                      backendId=backend_id, allowLegacyImport=allow_legacy_import,
                       error=error, key='shared-lottery', default=None)
     if not isinstance(request, dict):
         return
@@ -86,6 +107,10 @@ def live_table():
     st.session_state.lottery_last_request = request_id
     reply = dict(id=request_id, ok=False)
     try:
+        # An old component value can survive a backend switch. Even login and
+        # logout must originate from the source currently shown by the server.
+        if request.get('backendId') != backend_id:
+            raise GameError('牌局資料來源已切換，請等待同步後重新操作。')
         action = request.get('action')
         args = request.get('args', {})
         if not isinstance(args, dict):
@@ -101,6 +126,8 @@ def live_table():
             st.session_state.lottery_host_until = time.time() + 8 * 60 * 60
         elif action == 'logout':
             st.session_state.lottery_host_until = 0
+        elif action == 'importLegacy' and not allow_legacy_import:
+            raise GameError('此共用牌局不接受舊版瀏覽器進度匯入。')
         else:
             store.apply(st.session_state.lottery_session, request, host)
         reply['ok'] = True

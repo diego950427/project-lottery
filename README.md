@@ -6,7 +6,7 @@
 
 ## 資料庫狀態
 
-Firestore 接線程式已完成，正式連線仍待私人服務帳號憑證驗證，尚未宣告讀寫成功。目標為 Firebase 專案 `project-lottery-fb63f`、`(default)` 資料庫（Standard、`asia-east1`、Spark）。
+已連上 Firebase 專案 `project-lottery-fb63f` 的 `(default)` Firestore 資料庫（Standard、`asia-east1`），正式讀寫已驗證；控制台確認目前使用 Spark 免費方案。
 
 - 目前牌局存於單一文件 `lottery_private/shared_state`，以交易、版本檢查與操作去重保護抽籤進度。
 - 同一服務程序的連線共用 5 秒讀取快取；主持人成功操作立即更新快取，觀眾每 2 秒輪詢。外部程序的修改需待快取重新讀取。
@@ -48,6 +48,8 @@ python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-原始碼端 41 項 Python 測試及前端 Bridge／UI 檢查已通過；Firestore 測試使用隔離替身，正式憑證與線上讀寫仍須另行驗證。
+原始碼端 41 項 Python 測試及前端 Bridge／UI 檢查已通過。正式環境已驗證主持人遮蔽登入、訪客唯讀，以及抽 3 張時剩餘數依序由 32 減至 29。第 4、28、29 組結果在兩個獨立瀏覽器頁面一致，第 28 組兩位組員完整列出；標記該組缺席後，兩端缺席數均為 1。Firestore 控制台也確認共用文件已寫入，驗證當下為 `revision = 8`。
 
 `component/index.html` 是共用版前端；根目錄 `index.html` 是保留的本機離線版，不承載新的共用進度。
+
+正式站已完成實際 Streamlit 重啟驗證：三組揭曉結果與一組缺席標記保持不變。隨後透過『清除並重開』清理測試進度，並從 Firestore 欄位及重新整理後的獨立觀眾頁面確認：剩餘 32 組、已抽出 0 組、缺席 0 組、輪次 0、名單 42 人；驗證結束時 revision 為 9。Firestore 用戶端規則維持禁止直接讀寫，由專用伺服器帳戶連線。

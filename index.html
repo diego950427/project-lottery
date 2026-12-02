@@ -440,8 +440,7 @@ body[data-reduced="true"] .scene-transition { display: none !important; }
   <button id="brandHome" class="brand" type="button" aria-label="專題抽籤首頁"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 2 14 14-14 14L2 16Z M5 16Q16 4 27 16Q16 28 5 16Z"/><ellipse cx="16" cy="16" rx="3" ry="6"/></svg><span>專題抽籤</span></button>
   <nav class="main-nav" aria-label="主要導覽"><button id="homeNav" type="button">入場</button><button id="archiveNav" type="button">組別卡冊</button></nav>
   <div class="header-settings">
-    <button id="themesBtn" class="setting-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6 3 3 7 3 12s4 9 8 9c2 0 2-2 2-3s1-2 3-2c4 0 5-3 5-5s-3-8-9-8Z"/><circle cx="8" cy="9" r="1"/><circle cx="13" cy="7" r="1"/><circle cx="17" cy="10" r="1"/></svg><span>場景風格</span></button>
-    <button id="soundBtn" class="icon-button" type="button" aria-label="開啟音效" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 4-5 4H3v8h3l5 4Z"/><path class="sound-waves" d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/><path class="sound-mute" d="m16 9 5 6m0-6-5 6"/></svg></button>
+    <button id="soundBtn" class="icon-button" type="button" aria-label="音效已開啟，點擊關閉" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 4-5 4H3v8h3l5 4Z"/><path class="sound-waves" d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/><path class="sound-mute" d="m16 9 5 6m0-6-5 6"/></svg></button>
     <button id="motionBtn" class="icon-button" type="button" aria-label="簡化動態" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9c3-6 5 6 8 0s5 6 8 0M4 15c3-6 5 6 8 0s5 6 8 0"/></svg></button>
     <span class="header-separator"></span><button id="fullscreenBtn" class="icon-button" type="button" aria-label="全螢幕" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
   </div>
@@ -555,21 +554,9 @@ body[data-reduced="true"] .scene-transition { display: none !important; }
     </div>
   </section>
   <div id="resetConfirm" class="archive-confirm" hidden role="alertdialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
-    <div><p class="eyebrow">A NEW BEGINNING</p><h3 id="resetTitle">讓所有牌回到牌堆？</h3><p id="resetDescription">本次抽牌順序、桌上手牌及缺席標記都會清除。原始名單與風格設定會保留。</p><div><button id="cancelResetBtn" class="text-button">保留這一局</button><button id="confirmResetBtn" class="primary-button">確定重開</button></div></div>
+    <div><p class="eyebrow">A NEW BEGINNING</p><h3 id="resetTitle">讓所有牌回到牌堆？</h3><p id="resetDescription">本次抽牌順序、桌上手牌及缺席標記都會清除。原始名單與音效、動態設定會保留。</p><div><button id="cancelResetBtn" class="text-button">保留這一局</button><button id="confirmResetBtn" class="primary-button">確定重開</button></div></div>
   </div>
 </div>
-</dialog>
-<dialog id="themeDialog" aria-labelledby="themeTitle">
- <div class="theme-shell">
-  <header class="theme-header"><div><p class="eyebrow">CHOOSE YOUR ATMOSPHERE</p><h2 id="themeTitle">今夜，入哪一局？</h2><p>選擇燈色、牌背與紙面的氣氛。</p></div><button id="themeClose" class="icon-button" aria-label="關閉風格選擇">✕</button></header>
-  <div class="theme-options">
-   <button data-theme-choice="rouge" aria-pressed="true"><span class="theme-preview theme-rouge"><i class="mini-card"></i></span><strong>赤絨劇院</strong><small>酒紅天鵝絨 · 暖金燈光</small></button>
-   <button data-theme-choice="jade" aria-pressed="false"><span class="theme-preview theme-jade"><i class="mini-card"></i></span><strong>翡翠密室</strong><small>深綠帷幕 · 古銅光澤</small></button>
-   <button data-theme-choice="silver" aria-pressed="false"><span class="theme-preview theme-silver"><i class="mini-card"></i></span><strong>銀幕夜宴</strong><small>黑白銀光 · 冷色紙牌</small></button>
-   <button data-theme-choice="amber" aria-pressed="false"><span class="theme-preview theme-amber"><i class="mini-card"></i></span><strong>琥珀舊夢</strong><small>煙褐木紋 · 鎢絲暖光</small></button>
-  </div>
-  <p class="theme-note">點選即可預覽，關閉後回到牌局。</p>
- </div>
 </dialog>
 <div id="sceneTransition" class="scene-transition" aria-hidden="true" hidden><span class="scene-transition-cloth scene-transition-left"></span><span class="scene-transition-cloth scene-transition-right"></span><span class="scene-transition-seam"></span></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -814,7 +801,7 @@ window.courseRoster = [
 
 </script>
 <script>
-/* Finite, quiet sound cues. No audio is created before a user enables sound. */
+/* Finite, quiet sound cues. Audio is unlocked by a user interaction. */
 window.DeckSound = (() => {
   'use strict';
   let enabled = false;
@@ -1312,14 +1299,14 @@ window.DeckState = (() => {
   const signature = JSON.stringify(roster);
   const listeners = new Set();
   const clone = value => JSON.parse(JSON.stringify(value));
-  const defaults = { theme: 'rouge', sound: false, reducedMotion: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
+  const defaults = { theme: 'rouge', sound: true, reducedMotion: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
   let storageWarning = false;
   let recovered = false;
   function fresh(preferences = defaults) {
     return { version: 3, roster, remaining: ids.slice(), hand: [], slots: [], history: [], round: 0, count: 3, roundSize: 0, phase: 'idle', preferences: { ...defaults, ...preferences } };
   }
   function cleanPreferences(value) {
-    return { theme: ['rouge', 'jade', 'silver', 'amber'].includes(value?.theme) ? value.theme : defaults.theme, sound: typeof value?.sound === 'boolean' ? value.sound : defaults.sound, reducedMotion: typeof value?.reducedMotion === 'boolean' ? value.reducedMotion : defaults.reducedMotion };
+    return { theme: defaults.theme, sound: typeof value?.sound === 'boolean' ? value.sound : defaults.sound, reducedMotion: typeof value?.reducedMotion === 'boolean' ? value.reducedMotion : defaults.reducedMotion };
   }
   function restore(saved) {
     if (!saved || saved.signature !== signature || saved.version !== 3) return null;
@@ -1453,7 +1440,7 @@ window.DeckState = (() => {
       return snapshot();
     },
     setPreference(key, value) {
-      if (!Object.prototype.hasOwnProperty.call(defaults, key)) return snapshot();
+      if (key === 'theme' || !Object.prototype.hasOwnProperty.call(defaults, key)) return snapshot();
       state.preferences = cleanPreferences({ ...state.preferences, [key]: value });
       return publish();
     },
@@ -1741,7 +1728,6 @@ window.DeckState = (() => {
   }
   function applyPreferences(current) {
     const preferences = current.preferences;
-    document.body.dataset.theme = preferences.theme;
     document.body.dataset.reduced = String(preferences.reducedMotion);
     sound?.setEnabled(preferences.sound);
     for (const [id, enabled, onLabel, offLabel] of [
@@ -1754,7 +1740,6 @@ window.DeckState = (() => {
         $(id).title = enabled ? onLabel : offLabel;
       }
     }
-    document.querySelectorAll('[data-theme-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preferences.theme)));
   }
   function archiveCounts(current) {
     return { remaining: current.roster.length - current.history.length, drawn: current.history.length, absent: current.history.filter(item => item.absent).length, all: current.roster.length };
@@ -1892,9 +1877,6 @@ window.DeckState = (() => {
   for (const id of ['brandHome', 'homeNav', 'tableBack']) on(id, goHome);
   for (const id of ['openArchiveBtn', 'archiveNav', 'tableArchive']) on(id, () => openArchive());
   on('archiveClose', () => closeDialog($('archiveDialog')));
-  on('themesBtn', () => openDialog($('themeDialog')));
-  for (const id of ['themeClose', 'themesClose', 'themeCloseBtn']) on(id, () => closeDialog($('themeDialog')));
-  document.querySelectorAll('[data-theme-choice]').forEach(button => button.addEventListener('click', () => { state.setPreference('theme', button.dataset.themeChoice); sound?.play('click'); }));
   document.querySelectorAll('#countChoices button[data-count]').forEach(button => button.addEventListener('click', () => { if (busy) return; state.setCount(Number(button.dataset.count)); unlockSound(); sound?.play('click'); }));
   on('soundBtn', () => { const enabled = !state.get().preferences.sound; state.setPreference('sound', enabled); if (enabled) { unlockSound(); sound?.play('click'); } toast(enabled ? '音效已開啟' : '音效已關閉'); });
   on('motionBtn', () => { const reduced = !state.get().preferences.reducedMotion; state.setPreference('reducedMotion', reduced); toast(reduced ? '已簡化洗牌與翻牌動態' : '已恢復完整洗牌與翻牌動態'); });
@@ -1912,11 +1894,9 @@ window.DeckState = (() => {
   on('resetBtn', () => { if (busy) { toast('請等目前動作完成，再重開牌局。'); return; } $('resetConfirm').hidden = false; $('cancelResetBtn')?.focus(); });
   on('cancelResetBtn', () => { $('resetConfirm').hidden = true; $('resetBtn')?.focus(); });
   on('confirmResetBtn', () => { if (busy) return; state.reset(); $('resetConfirm').hidden = true; archiveFilter = 'remaining'; if ($('archiveSearch')) $('archiveSearch').value = ''; renderArchive(state.get()); closeDialog($('archiveDialog')); setView('home'); toast('新牌局已就緒，所有組別回到牌堆。'); $('startBtn')?.focus(); });
-  for (const id of ['archiveDialog', 'themeDialog']) {
-    const dialog = $(id);
-    dialog?.addEventListener('click', event => { if (event.target === dialog) closeDialog(dialog); });
-    dialog?.addEventListener('cancel', event => { if (id === 'archiveDialog' && !$('resetConfirm').hidden) { event.preventDefault(); $('resetConfirm').hidden = true; $('resetBtn')?.focus(); } });
-  }
+  const archiveDialog = $('archiveDialog');
+  archiveDialog?.addEventListener('click', event => { if (event.target === archiveDialog) closeDialog(archiveDialog); });
+  archiveDialog?.addEventListener('cancel', event => { if (!$('resetConfirm').hidden) { event.preventDefault(); $('resetConfirm').hidden = true; $('resetBtn')?.focus(); } });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.querySelector('dialog[open]') && document.body.dataset.view === 'table' && !busy) { event.preventDefault(); goHome(); }
   });

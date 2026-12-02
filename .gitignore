@@ -1,10 +1,6 @@
 __pycache__/
 *.py[cod]
-.venv/
-venv/
+*.sqlite*
 .streamlit/secrets.toml
 .env
-.env.*
-!.env.example
-.DS_Store
-Thumbs.db
+test-output/

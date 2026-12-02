@@ -1,0 +1,18 @@
+[server]
+headless = true
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#c8a66b"
+backgroundColor = "#090605"
+secondaryBackgroundColor = "#18100d"
+textColor = "#f1e3c9"
+font = "sans-serif"

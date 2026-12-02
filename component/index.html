@@ -1338,11 +1338,12 @@ window.DeckState = (() => {
   const preferenceKey = 'midnight-deck.shared.preferences.v1';
   let preferences = { theme: 'rouge', sound: true, reducedMotion: !!matchMedia('(prefers-reduced-motion: reduce)').matches };
   try { const saved = JSON.parse(localStorage.getItem(preferenceKey)); if (saved) for (const key of ['sound', 'reducedMotion']) if (typeof saved[key] === 'boolean') preferences[key] = saved[key]; } catch (_) {}
-  let current = { roster: window.courseRoster.map(g => ({ id: g.sourceId, name: g.name, members: g.members })), remaining: [], hand: [], slots: [], history: [], round: 0, count: 3, roundSize: 0, phase: 'idle', revision: -1, gameId: '' };
-  let host = false, connected = false, heartbeat = 0, pending = null, initialized = false;
+  const emptyState = () => ({ roster: window.courseRoster.map(g => ({ id: g.sourceId, name: g.name, members: g.members })), remaining: [], hand: [], slots: [], history: [], round: 0, count: 3, roundSize: 0, phase: 'idle', revision: -1, gameId: '' });
+  let current = emptyState();
+  let host = false, connected = false, heartbeat = 0, pending = null, initialized = false, backendId = null, allowLegacyImport = false;
   const origin = window.location.origin;
   const send = (type, fields = {}) => parent.postMessage({ isStreamlitMessage: true, type, ...fields }, origin);
-  const snapshot = () => ({ ...clone(current), preferences: { ...preferences }, shared: true, host, connected, pending: !!pending, ready: initialized, storageWarning: false, recovered: false });
+  const snapshot = () => ({ ...clone(current), backendId, allowLegacyImport, preferences: { ...preferences }, shared: true, host, connected, pending: !!pending, ready: initialized, storageWarning: false, recovered: false });
   function publish() { const state = snapshot(); listeners.forEach(fn => fn(state)); return state; }
   function command(action, args = {}) {
     if (!connected) return Promise.reject(new Error('正在連線，請等同步完成。'));
@@ -1357,14 +1358,30 @@ window.DeckState = (() => {
       }, 12000);
       pending = { id, resolve, reject, timer, action };
       publish();
-      send('streamlit:setComponentValue', { value: { id, action, args, revision: current.revision }, dataType: 'json' });
+      send('streamlit:setComponentValue', { value: { id, action, args, revision: current.revision, backendId }, dataType: 'json' });
     });
   }
   window.addEventListener('message', event => {
     if (event.source !== parent || event.origin !== origin || event.data?.type !== 'streamlit:render') return;
     const args = event.data.args || {};
+    const incomingBackend = args.backendId ?? args.state?.backendId;
+    if (typeof incomingBackend !== 'string' || !incomingBackend || incomingBackend.length > 240) {
+      connected = false; host = false; allowLegacyImport = false; publish(); return;
+    }
     heartbeat = Date.now();
     const wasConnected = connected, wasHost = host, oldRevision = current.revision;
+    const wasLegacyAllowed = allowLegacyImport;
+    const sourceChanged = backendId !== null && backendId !== incomingBackend;
+    let interrupted = null;
+    if (sourceChanged) {
+      // A different database owns a different revision sequence. Never replay an
+      // in-flight command or retain the previous database's hidden cards/results.
+      if (pending) { interrupted = pending; clearTimeout(pending.timer); pending = null; }
+      current = emptyState(); initialized = false;
+      send('streamlit:setComponentValue', { value: null, dataType: 'json' });
+    }
+    backendId = incomingBackend;
+    allowLegacyImport = args.allowLegacyImport === true;
     host = args.host === true;
     connected = !!args.state && !args.error;
     if (args.state && args.state.revision >= current.revision) { current = args.state; initialized = true; }
@@ -1375,7 +1392,8 @@ window.DeckState = (() => {
       // Clear the submitted widget value, especially a login password, after acknowledgment.
       send('streamlit:setComponentValue', { value: null, dataType: 'json' });
     }
-    if (oldRevision !== current.revision || wasHost !== host || wasConnected !== connected || completed) publish();
+    if (sourceChanged || oldRevision !== current.revision || wasHost !== host || wasConnected !== connected || wasLegacyAllowed !== allowLegacyImport || completed) publish();
+    if (interrupted) interrupted.reject(new Error('資料來源已切換，原操作不會重新送出；請確認目前牌局後再操作。'));
     if (completed) { if (reply.ok) completed.resolve(snapshot()); else completed.reject(new Error(reply.error || '操作未完成。')); }
   });
   setInterval(() => { if (connected && Date.now() - heartbeat > 9000) { connected = false; publish(); } }, 1000);
@@ -1388,7 +1406,7 @@ window.DeckState = (() => {
     reveal: index => command('reveal', { index }), markAbsent: (id, value) => command('markAbsent', { id, value }),
     reset: () => command('reset', { confirm: true }), login: password => command('login', { password }),
     logout: () => command('logout'),
-    importLegacy: saved => command('importLegacy', { saved }),
+    importLegacy: saved => allowLegacyImport ? command('importLegacy', { saved }) : Promise.reject(new Error('目前牌局不接受舊瀏覽器進度匯入。')),
     setPreference(key, value) {
       if (!['sound', 'reducedMotion'].includes(key) || typeof value !== 'boolean') return snapshot();
       preferences[key] = value;
@@ -1727,6 +1745,7 @@ window.DeckState = (() => {
     try {
       const alreadySeated = document.body.dataset.view === 'table';
       if (alreadySeated && !active) await view.clearRound?.({ reducedMotion: current.preferences.reducedMotion });
+      if (state.get().backendId !== current.backendId) throw new Error('資料來源已切換，請確認目前牌局後再操作。');
       if (!active) await state.startRound();
       if (alreadySeated) setView('table');
       else await window.SceneTransitions.run(() => setView('table'), { reducedMotion: current.preferences.reducedMotion, kind: 'enter' });
@@ -1756,9 +1775,11 @@ window.DeckState = (() => {
   }
   async function revealAll() {
     if (busy || state.get().phase !== 'revealing') return;
+    const actionBackend = state.get().backendId;
     setBusy(true); unlockSound();
     try {
       for (let i = 0; i < state.get().slots.length; i++) {
+        if (state.get().backendId !== actionBackend) throw new Error('資料來源已切換，已停止後續揭曉。');
         if (state.get().slots[i].revealed) continue;
         await state.reveal(i); sound?.play('flip');
         await delay(state.get().preferences.reducedMotion ? 90 : 860);
@@ -1877,7 +1898,7 @@ window.DeckState = (() => {
       return { saved, drawn: old.history.length, pending: old.slots.filter(slot => !slot.revealed).length };
     } catch (_) { return null; }
   }
-  const canImport = current => current.ready && current.host && current.revision === 0 && current.phase === 'idle' && current.round === 0 && !current.history.length && !current.slots.length;
+  const canImport = current => current.ready && current.host && current.allowLegacyImport === true && current.revision === 0 && current.phase === 'idle' && current.round === 0 && !current.history.length && !current.slots.length;
   function refresh(current) {
     document.body.dataset.host = String(current.host);
     document.body.dataset.connected = String(current.connected);
